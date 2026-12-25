@@ -4,13 +4,14 @@ import { StageViewer } from './viewer.js';
 import { loadModelFile, buildItemGeometry, createDemoGeometry } from './model-loader.js';
 import {
   MATERIALS, MATERIAL_MAP, COLORS, DEFAULT_SHOP,
-  normalizeShop, encodeShopConfig, decodeShopConfig,
+  normalizeShop, decodeShopConfig,
   qualityOptions, defaultLayerHeight, estimateItem, computeQuote,
   formatDuration, formatMoney, formatDims,
 } from './pricing.js';
 import {
   makeQuoteMeta, exportQuotePNG, exportQuotePDF, buildInquiryText, copyText,
 } from './exporter.js';
+import { apiFetch, fetchCloudShop, inquiryStatusUrl } from './api.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -24,6 +25,10 @@ let items = [];
 let activeId = null;
 let quoteMeta = makeQuoteMeta(shop);
 let lastInquiryText = '';
+let currentClientRequestId = null;
+let currentSubmission = null;
+let currentStatusShareUrl = '';
+let cloudShopLoaded = false;
 let lastFocusedElement = null;
 const baseGeometryMap = new Map();
 
@@ -473,14 +478,6 @@ async function handleShareText() {
   toast(ok ? '已复制报价文字，可直接粘贴到微信或聊天框' : '复制失败，请改用导出 PDF 或报价图', ok ? 'success' : 'error');
 }
 
-function buildShopUrl() {
-  const url = new URL(window.location.href);
-  url.search = '';
-  url.hash = '';
-  url.searchParams.set('shop', encodeShopConfig(shop));
-  return url.toString();
-}
-
 function cleanToolUrl() {
   const url = new URL(window.location.href);
   url.search = '';
@@ -502,71 +499,152 @@ function closeModal(id) {
   lastFocusedElement?.focus?.();
 }
 
-// ---------- Pricing settings ----------
-function fillSettingsForm(config) {
-  $('#set-shop-name').value = config.shopName;
-  $('#set-contact').value = config.contact;
-  $('#set-valid-days').value = config.validDays;
-  $('#set-base-fee').value = config.baseFee;
-  $('#set-min-order').value = config.minOrder;
-  $('#set-ship-standard').value = config.shippingStandard;
-  $('#set-ship-sf').value = config.shippingSf;
-  $('#set-free-shipping').value = config.freeShippingThreshold;
-  $('#set-rush-rate').value = config.rushRate;
-  $('#set-discount-10').value = config.discount10;
-  $('#set-discount-50').value = config.discount50;
-  $('#settings-material-rows').innerHTML = MATERIALS.map((m) => `<tr>
-    <td><strong>${esc(m.fullName)}</strong></td>
-    <td><input type="number" min="0" max="100000" step="1" data-mat-price="${m.id}" value="${config.materials[m.id].pricePerKg}" required /></td>
-    <td><input type="number" min="0" max="10000" step="0.5" data-mat-rate="${m.id}" value="${config.materials[m.id].machineRate}" required /></td>
-    <td style="font-family:var(--font-mono);color:var(--muted)">${m.density} g/cm³</td>
-  </tr>`).join('');
+// ---------- Public read-only pricing overview ----------
+function renderPublicRatesModal() {
+  $('#public-rate-rows').innerHTML = MATERIALS.map((m) => {
+    const r = shop.materials[m.id];
+    return `<tr><td><strong>${esc(m.fullName)}</strong></td><td style="font-family:var(--font-mono)">¥${r.pricePerKg}/kg</td><td style="font-family:var(--font-mono)">¥${r.machineRate}/h</td><td style="color:var(--muted)">${esc(m.desc)}</td></tr>`;
+  }).join('');
+  $('#public-shop-contact').textContent = shop.contact ? `商家联系：${shop.contact}` : '商家联系方式可在提交询价或收到回复后确认。';
+  const rules = [
+    ['起步调机费', formatMoney(shop.baseFee)],
+    ['最低起订额', formatMoney(shop.minOrder)],
+    ['普通 / 顺丰运费', `¥${shop.shippingStandard} / ¥${shop.shippingSf}`],
+    ['满额包邮', shop.freeShippingThreshold > 0 ? `满 ¥${shop.freeShippingThreshold} 免普通/顺丰运费` : '暂不设满额包邮'],
+    ['批量折扣', `10 件 ${(shop.discount10 * 10).toFixed(2)} 折 · 50 件 ${(shop.discount50 * 10).toFixed(2)} 折`],
+    ['加急费率', `生产费用加收 ${shop.rushRate}%`],
+  ];
+  $('#public-rule-summary').innerHTML = rules.map(([k, v]) => `<div class="rate-rule-card"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join('');
 }
 
-function readSettingsForm() {
-  const form = $('#shop-form');
-  if (!form.reportValidity()) return null;
-  const materials = {};
-  for (const m of MATERIALS) {
-    materials[m.id] = {
-      pricePerKg: Number($(`[data-mat-price="${m.id}"]`).value),
-      machineRate: Number($(`[data-mat-rate="${m.id}"]`).value),
-    };
+async function syncCloudShop() {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const remote = await fetchCloudShop();
+      shop = normalizeShop(remote);
+      saveShopLocal();
+      quoteMeta = makeQuoteMeta(shop);
+      cloudShopLoaded = true;
+      renderAll();
+      return;
+    } catch (err) {
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 1200));
+      else console.warn('Cloud shop config unavailable:', err?.message);
+    }
   }
-  return normalizeShop({
-    shopName: $('#set-shop-name').value,
-    contact: $('#set-contact').value,
-    validDays: Number($('#set-valid-days').value),
-    baseFee: Number($('#set-base-fee').value),
-    minOrder: Number($('#set-min-order').value),
-    shippingStandard: Number($('#set-ship-standard').value),
-    shippingSf: Number($('#set-ship-sf').value),
-    freeShippingThreshold: Number($('#set-free-shipping').value),
-    rushRate: Number($('#set-rush-rate').value),
-    discount10: Number($('#set-discount-10').value),
-    discount50: Number($('#set-discount-50').value),
-    materials,
-  });
+  cloudShopLoaded = false;
 }
 
-function commitSettings() {
-  const next = readSettingsForm();
-  if (!next) return false;
-  shop = next;
-  saveShopLocal();
-  quoteMeta = makeQuoteMeta(shop);
-  renderAll();
-  return true;
+function makeClientRequestId() {
+  return window.crypto?.randomUUID ? window.crypto.randomUUID() : `req-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
-// ---------- Inquiry ----------
+// ---------- Inquiry & tracking ----------
 function openInquiryModal() {
   if (!items.length) { toast('请先上传至少一个模型', 'error'); return; }
   const quote = computeQuote(items, order, shop);
-  $('#inquiry-quote-mini').innerHTML = `<div><strong>${items.length} 个模型 · 共 ${quote.totalQuantity} 件</strong><span>编号 ${quoteMeta.quoteNo} · ${order.shipping === 'pickup' ? '到店自取' : order.shipping === 'sf' ? '顺丰配送' : '普通快递'}${order.rush ? ' · 加急' : ''}</span></div><strong>¥${quote.total.toFixed(2)}</strong>`;
+  currentClientRequestId = makeClientRequestId();
+  currentSubmission = null;
+  $('#inquiry-quote-mini').innerHTML = `<div><strong>${items.length} 个模型 · 共 ${quote.totalQuantity} 件</strong><span>云端统一价预估 ¥${quote.total.toFixed(2)} · 提交后生成正式询价单号</span></div><strong>¥${quote.total.toFixed(2)}</strong>`;
   $('#inquiry-form').hidden = false;
   $('#inquiry-result').hidden = true;
   openModal('inquiry-modal');
+}
+
+function buildServerReceiptText(data, customer, statusLink) {
+  const q = data.quote;
+  const lines = [
+    `【3D 打印询价回执】${data.inquiryNo}`,
+    `接收商家：${shop.shopName}`,
+    `当前状态：新询价 · 待商家确认`,
+    '',
+    `■ 模型明细（共 ${q.totalQuantity} 件）`,
+  ];
+  (q.lines || []).forEach(({ item, est }, idx) => {
+    const m = item.metrics || {};
+    const dims = `${Number(m.width || 0).toFixed(1)} × ${Number(m.depth || 0).toFixed(1)} × ${Number(m.height || 0).toFixed(1)} mm`;
+    const kindResin = MATERIAL_MAP[item.materialId]?.kind === 'resin';
+    const process = kindResin ? `层高 ${item.layerHeight}mm` : `层高 ${item.layerHeight}mm / 填充 ${item.infill}% / ${item.walls} 层壁`;
+    lines.push(`${idx + 1}. ${item.name}`);
+    lines.push(`   ${dims} ｜ ${est.materialName || item.materialId} · ${item.colorName} · ${process}`);
+    lines.push(`   数量 ${item.quantity} 件 ｜ 小计 ${formatMoney(est.lineTotal)}`);
+  });
+  lines.push('');
+  lines.push('■ 商家云端计算金额');
+  lines.push(`打印费用：${formatMoney(q.printCost)}`);
+  lines.push(`起步调机费：${formatMoney(q.baseFee)}`);
+  if (q.rushFee > 0) lines.push(`加急费：${formatMoney(q.rushFee)}`);
+  if (q.minimumTopUp > 0) lines.push(`最低起订补差：${formatMoney(q.minimumTopUp)}`);
+  lines.push(`配送（${q.shippingLabel}）：${q.shippingFree || q.shippingFee === 0 ? '免运费' : formatMoney(q.shippingFee)}`);
+  lines.push(`预估合计：${formatMoney(q.total)}`);
+  lines.push('');
+  lines.push(`称呼：${customer.name || '未填写'} ｜ 联系方式：${customer.contact}`);
+  if (customer.address) lines.push(`地址 / 取件：${customer.address}`);
+  if (customer.note) lines.push(`备注：${customer.note}`);
+  if (statusLink) lines.push('', `进度查询链接（含私人查询码，请勿公开转发）：${statusLink}`);
+  lines.push('', '模型文件未上传至服务器，如需打印请另行将 3D 文件发给商家。');
+  return lines.join('\n');
+}
+
+const STATUS_LABELS = { new: '新询价 · 待商家确认', contacted: '商家已联系', confirmed: '报价已确认', done: '已完成', closed: '已关闭' };
+
+function renderStatusResult(inquiry) {
+  const hasQuoted = inquiry.quotedPrice !== null && inquiry.quotedPrice !== undefined;
+  const mainPrice = hasQuoted ? inquiry.quotedPrice : inquiry.totalEstimate;
+  const dt = (v) => { try { return new Date(v).toLocaleString('zh-CN', { hour12: false }); } catch { return v; } };
+  const itemsHtml = (inquiry.items || []).map((it) => `<div class="status-item-row">
+    <div><strong>${esc(it.name)}</strong><br><span>${esc(MATERIAL_MAP[it.materialId]?.name || it.materialId)} · ${esc(it.colorName || '')} · ${it.quantity} 件</span></div>
+    <span>${it.metrics ? esc(`${Number(it.metrics.width).toFixed(0)}×${Number(it.metrics.depth).toFixed(0)}×${Number(it.metrics.height).toFixed(0)}mm`) : ''}</span>
+  </div>`).join('');
+  $('#status-query-result').innerHTML = `<div class="status-card">
+    <div class="status-card-head"><div><small>询价单号</small><strong>${esc(inquiry.inquiryNo)}</strong></div><span class="status-pill status-${esc(inquiry.status)}">${esc(STATUS_LABELS[inquiry.status] || inquiry.status)}</span></div>
+    <div class="status-card-body">
+      <div class="status-price-line"><span>${hasQuoted ? '商家确认报价' : '当前预估报价'}</span><strong>${formatMoney(mainPrice)}</strong></div>
+      ${hasQuoted ? `<div style="font-size:11.5px;color:var(--muted);margin-top:-10px">最初预估 ¥${Number(inquiry.totalEstimate).toFixed(2)}</div>` : ''}
+      <div class="status-items-list">${itemsHtml}</div>
+      ${inquiry.merchantNote ? `<div class="merchant-note-card"><strong>商家说明：</strong>\n${esc(inquiry.merchantNote)}</div>` : ''}
+      <div class="status-times"><span>提交时间：${esc(dt(inquiry.createdAt))}</span><span>最近更新：${esc(dt(inquiry.updatedAt))}</span></div>
+      ${currentStatusShareUrl ? `<div class="result-status-actions"><button type="button" class="btn btn-dark" data-status-action="copy">复制查询链接</button><button type="button" class="btn btn-outline" data-status-action="share">分享查询链接</button></div>` : ''}
+    </div>
+  </div>`;
+  $('#status-query-result').hidden = false;
+}
+
+async function queryInquiryStatus(no, token) {
+  no = String(no || '').trim().toUpperCase();
+  token = String(token || '').trim();
+  if (!no || !token) { toast('请填写询价单号和查询码', 'error'); return; }
+  $('#status-no-input').value = no;
+  $('#status-token-input').value = token;
+  currentStatusShareUrl = inquiryStatusUrl(no, token);
+  const btn = $('#status-query-btn');
+  btn.disabled = true;
+  const oldText = btn.textContent;
+  btn.textContent = '正在查询…';
+  try {
+    const data = await apiFetch('/api/inquiries/status', { method: 'POST', body: { inquiryNo: no, token } });
+    renderStatusResult(data.inquiry);
+  } catch (err) {
+    $('#status-query-result').innerHTML = `<div class="submit-result-banner warning">${esc(err.message || '查询失败')}</div>`;
+    $('#status-query-result').hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldText;
+  }
+}
+
+function openStatusModal(no = '', token = '', autoQuery = false) {
+  if (!no || !token) {
+    try {
+      const last = JSON.parse(localStorage.getItem('lf-last-inquiry') || 'null');
+      if (last?.no && last?.token && !token) { no = last.no; token = last.token; }
+    } catch { /* ignore */ }
+  }
+  $('#status-no-input').value = no || '';
+  $('#status-token-input').value = token || '';
+  if (!no || !token) $('#status-query-result').hidden = true;
+  openModal('status-modal');
+  if (autoQuery && no && token) queryInquiryStatus(no, token);
 }
 
 // ---------- Event wiring ----------
@@ -753,21 +831,9 @@ $('#open-inquiry').addEventListener('click', openInquiryModal);
 $('#mobile-inquiry').addEventListener('click', openInquiryModal);
 $('#mobile-scroll-quote').addEventListener('click', () => $('#quote-card').scrollIntoView({ behavior: 'smooth', block: 'center' }));
 
-// Settings
-$('#open-settings').addEventListener('click', () => { fillSettingsForm(shop); openModal('settings-modal'); });
-$('#save-pricing').addEventListener('click', () => {
-  if (commitSettings()) { closeModal('settings-modal'); toast('报价设置已保存，本机刷新后仍然有效'); }
-});
-$('#reset-pricing').addEventListener('click', () => {
-  fillSettingsForm(normalizeShop(DEFAULT_SHOP));
-  toast('已填入默认规则，点击「保存设置」后生效');
-});
-$('#copy-shop-link').addEventListener('click', async () => {
-  if (!commitSettings()) return;
-  const ok = await copyText(buildShopUrl());
-  if (ok) { closeModal('settings-modal'); toast('店铺专属链接已复制，别人打开即按这套价格计算'); }
-  else toast('复制失败，请点击「保存设置」后从分享窗口复制', 'error');
-});
+// Public pricing overview & tracking
+$('#open-settings').addEventListener('click', () => { renderPublicRatesModal(); openModal('settings-modal'); });
+$('#track-inquiry').addEventListener('click', () => openStatusModal());
 
 // Share modal
 $('#open-share').addEventListener('click', () => {
@@ -778,41 +844,101 @@ $('#copy-tool-link').addEventListener('click', async () => {
   const ok = await copyText(cleanToolUrl());
   toast(ok ? '报价工具链接已复制' : '复制失败，请长按上方链接手动复制', ok ? 'success' : 'error');
 });
-$('#share-shop-from-modal').addEventListener('click', async () => {
-  const url = buildShopUrl();
-  const ok = await copyText(url);
-  if (ok) { closeModal('share-modal'); toast('已复制含当前店铺报价规则的链接'); }
-  else {
-    $('#clean-share-url').textContent = url;
-    toast('已把店铺链接显示在上方，可手动复制');
-  }
-});
 $('#share-current-from-modal').addEventListener('click', () => {
   closeModal('share-modal');
   handleExportPNG();
 });
 
 // Inquiry form & result
-$('#inquiry-form').addEventListener('submit', (e) => {
+$('#inquiry-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const form = e.currentTarget;
+  if (!form.reportValidity()) return;
   const customer = {
     name: $('#inq-name').value.trim(),
     contact: $('#inq-contact').value.trim(),
     address: $('#inq-address').value.trim(),
     note: $('#inq-note').value.trim(),
   };
-  lastInquiryText = buildInquiryText({
-    quote: computeQuote(items, order, shop),
-    items, shop, order, meta: quoteMeta, customer,
-  });
+  if (customer.contact.length < 2) { toast('请填写有效的联系方式', 'error'); return; }
+  if (!currentClientRequestId) currentClientRequestId = makeClientRequestId();
+
+  const btn = $('#submit-inquiry-btn');
+  btn.disabled = true;
+  btn.textContent = '正在提交到商家后台…';
+  const itemPayload = items.map((it) => ({
+    id: it.id, name: it.name, materialId: it.materialId, colorHex: it.colorHex,
+    colorName: it.colorName, layerHeight: it.layerHeight, infill: it.infill,
+    walls: it.walls, quantity: it.quantity, supports: it.supports, metrics: it.metrics,
+  }));
+  const statusBanner = $('#submit-result-banner');
+  const statusActions = $('#result-status-actions');
+
+  try {
+    const data = await apiFetch('/api/inquiries', {
+      method: 'POST',
+      body: { clientRequestId: currentClientRequestId, customer, items: itemPayload, order },
+      timeoutMs: 20000,
+    });
+    currentSubmission = data;
+    const link = data.lookupToken ? inquiryStatusUrl(data.inquiryNo, data.lookupToken) : '';
+    if (link) {
+      try { localStorage.setItem('lf-last-inquiry', JSON.stringify({ no: data.inquiryNo, token: data.lookupToken })); } catch { /* ignore */ }
+      $('#open-status-link').href = link;
+      statusActions.hidden = false;
+    } else {
+      statusActions.hidden = true;
+    }
+    lastInquiryText = buildServerReceiptText(data, customer, link);
+    statusBanner.className = 'submit-result-banner success';
+    statusBanner.textContent = data.duplicate
+      ? `该询价此前已提交成功，单号 ${data.inquiryNo}（请勿重复提交）`
+      : `已提交到商家后台 · 单号 ${data.inquiryNo} · 云端预估 ${formatMoney(data.quote.total)}。请保存下方进度查询链接。`;
+    $('#merchant-contact-box').textContent = data.shopContact
+      ? `商家联系方式：${data.shopContact}。商家处理后会在后台更新确认价格和进度说明。`
+      : '商家已收到询价参数，处理后会更新状态与确认价格。保存进度查询链接可随时查看。';
+  } catch (err) {
+    lastInquiryText = buildInquiryText({
+      quote: computeQuote(items, order, shop), items, shop, order, meta: quoteMeta, customer,
+    });
+    statusActions.hidden = true;
+    statusBanner.className = 'submit-result-banner warning';
+    statusBanner.textContent = `云端提交未成功（${err.message || '网络异常'}）。已为你生成本地询价单，可点击「复制询价信息」或导出 PDF 发给商家。`;
+    $('#merchant-contact-box').textContent = shop.contact ? `商家联系方式：${shop.contact}` : '你也可以点击「返回修改」后重试云端提交。';
+  }
+
   $('#ticket-preview').innerHTML = '<pre></pre>';
   $('#ticket-preview pre').textContent = lastInquiryText;
-  $('#merchant-contact-box').textContent = shop.contact
-    ? `商家联系方式：${shop.contact}。可复制下面内容，或点击「发送给商家」直接转发。`
-    : '商家未设置固定联系方式。点击「发送给商家」可通过微信/系统分享发给报价链接的分享人，或先复制询价信息。';
   $('#inquiry-form').hidden = true;
   $('#inquiry-result').hidden = false;
+  btn.disabled = false;
+  btn.textContent = '提交询价给商家';
 });
+
+$('#copy-status-link').addEventListener('click', async () => {
+  const link = $('#open-status-link').getAttribute('href') || '';
+  const ok = link && await copyText(link);
+  toast(ok ? '进度查询链接已复制，建议发到自己微信收藏' : '复制失败，请点击「查看处理进度」后复制地址栏链接', ok ? 'success' : 'error');
+});
+
+$('#status-lookup-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  queryInquiryStatus($('#status-no-input').value, $('#status-token-input').value);
+});
+$('#status-query-result').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-status-action]');
+  if (!btn || !currentStatusShareUrl) return;
+  if (btn.dataset.statusAction === 'copy') {
+    const ok = await copyText(currentStatusShareUrl);
+    toast(ok ? '进度查询链接已复制' : '复制失败');
+  } else if (navigator.share) {
+    try { await navigator.share({ title: '我的 3D 打印询价进度', text: '点击查看我的询价处理进度：', url: currentStatusShareUrl }); } catch { /* cancelled */ }
+  } else {
+    const ok = await copyText(currentStatusShareUrl);
+    toast(ok ? '当前浏览器不支持直接分享，已复制链接' : '复制失败');
+  }
+});
+
 $('#back-inquiry-form').addEventListener('click', () => {
   $('#inquiry-result').hidden = true;
   $('#inquiry-form').hidden = false;
@@ -823,15 +949,11 @@ $('#copy-inquiry-text').addEventListener('click', async () => {
 });
 $('#native-share-inquiry').addEventListener('click', async () => {
   if (navigator.share) {
-    try {
-      await navigator.share({ title: `${shop.shopName} · 3D打印询价单`, text: lastInquiryText });
-      return;
-    } catch (err) {
-      if (err?.name === 'AbortError') return;
-    }
+    try { await navigator.share({ title: `${shop.shopName} · 3D打印询价单`, text: lastInquiryText }); return; }
+    catch (err) { if (err?.name === 'AbortError') return; }
   }
   const ok = await copyText(lastInquiryText);
-  toast(ok ? '当前浏览器不支持直接唤起分享，已为你复制询价信息' : '分享失败，请使用复制按钮');
+  toast(ok ? '已为你复制询价信息' : '分享失败，请使用复制按钮');
 });
 $('#result-download-pdf').addEventListener('click', () => {
   withButtonBusy($('#result-download-pdf'), () => exportQuotePDF(getExportArgs()));
@@ -881,9 +1003,12 @@ document.addEventListener('drop', (e) => {
 
 // Init
 addDemoItem(true);
-const fromUrlShop = new URLSearchParams(window.location.search).get('shop');
-if (fromUrlShop && decodeShopConfig(fromUrlShop)) {
-  setTimeout(() => toast('已应用店铺专属链接中的报价规则'), 350);
+syncCloudShop();
+{
+  const params = new URLSearchParams(window.location.search);
+  const inquiryNo = params.get('inquiry');
+  const lookupToken = params.get('token');
+  if (inquiryNo && lookupToken) openStatusModal(inquiryNo, lookupToken, true);
 }
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
@@ -892,5 +1017,5 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 
 // 暴露只读测试辅助钩子，便于自动化检查核心状态
 window.__PRINT_QUOTE__ = {
-  getState: () => ({ items: items.map((it) => ({ ...it, metrics: { ...it.metrics } })), order: { ...order }, shop: JSON.parse(JSON.stringify(shop)), quote: computeQuote(items, order, shop) }),
+  getState: () => ({ cloudShopLoaded, currentSubmission, items: items.map((it) => ({ ...it, metrics: { ...it.metrics } })), order: { ...order }, shop: JSON.parse(JSON.stringify(shop)), quote: computeQuote(items, order, shop) }),
 };

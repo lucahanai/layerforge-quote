@@ -3,3 +3,8 @@ dist/
 screenshots/
 *.log
 .DS_Store
+.secrets.local.json
+worker/.dev.vars
+ADMIN-ACCESS.local.txt
+.wrangler/
+layerforge-static.zip

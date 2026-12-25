@@ -25,6 +25,8 @@ const paths = {
   check: '<path d="m5 12 4 4L19 6"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>',
   alert: '<path d="M10.3 3.8 2.5 18a2 2 0 0 0 1.8 3h15.4a2 2 0 0 0 1.8-3L13.7 3.8a2 2 0 0 0-3.4 0Z"/><path d="M12 9v5M12 18h.01"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>',
 };
 
 export function icon(name, size = 18, extraClass = '') {

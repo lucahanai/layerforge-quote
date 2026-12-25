@@ -1,45 +1,56 @@
 # 层造 LAYERFORGE · 在线 3D 打印报价
 
-正式网址：**https://lucahanai.github.io/layerforge-quote/**
+手机、电脑浏览器直接打开的在线 3D 打印报价与询价管理系统。
 
-手机、电脑浏览器直接打开的在线 3D 打印报价工具。
+## 线上地址
+- 客户报价工具：https://lucahanai.github.io/layerforge-quote/
+- 商家后台：https://lucahanai.github.io/layerforge-quote/admin.html
+- Cloudflare Worker API：https://layerforge-api.hancyrust.workers.dev
 
-## 已实现
-- 支持 STL（二进制/ASCII）、OBJ、3MF 多文件上传与拖拽上传
-- 本地浏览器解析模型（文件不上传服务器），实时 3D 旋转/缩放/视角切换/线框/尺寸标注
-- 自动读取外形尺寸、体积、三角面数与基础网格健康提示
-- 支持单位（mm/cm/m/英寸）、朝上轴（Z/Y）与整体缩放修正
-- PLA / PETG / ABS / TPU / 光敏树脂；颜色、层高、填充率、外壁、支撑、数量、加急与运费估算
-- 批量阶梯折扣、最低起订额、起步调机费、满额包邮规则
-- 导出高清 PNG 报价图、A4 PDF 报价单，复制或系统分享询价文字
-- 商家「报价设置」本地保存；「店铺专属链接」将价格规则编码进 URL 分享，客户打开即按该价格计算
-- 响应式手机/电脑界面，PWA manifest 与 Service Worker，可添加到主屏幕
+## 功能
+- 模型本地解析：支持 STL、OBJ、3MF 多文件上传与拖拽上传，模型文件本身不上传服务器
+- 实时 3D 预览：旋转/缩放、视角切换、线框、尺寸标注、颜色预览、单位与方向修正
+- 工艺报价：PLA / PETG / ABS / TPU / 光敏树脂，层高、填充、外壁、支撑、数量、批量折扣、加急、运费与起订规则
+- 导出：PNG 报价图、A4 PDF 报价单、文字复制与系统分享
+- 云端询价闭环：
+  - 客户点击「提交询价给商家」后，Worker 使用 D1 中保存的云端价格规则重新算价并入库
+  - 客户获得私人进度查询链接（数据库只存查询码哈希，不存原查询码）
+  - 商家后台支持状态流转、最终确认价、客户可见说明、内部备注、搜索筛选、CSV 导出与删除无效单
+  - 商家后台修改报价标准后直接写入 D1，客户刷新或重新打开网页自动同步
+- 安全与限制：管理密码仅存于 Cloudflare Worker Secrets（不写进代码或 Git）；后台 token 仅保存在当前标签页 `sessionStorage`；公开提交接口带 CORS 白名单、IP 哈希限流和请求体积校验。
 
-## 本地运行 / 部署
-构建产物在 `dist/`，是任意静态托管都可运行的纯前端站点。
+## 技术架构
+- 前端：原生 JavaScript + Three.js + Vite 多页构建（`index.html` 客户端、`admin.html` 商家后台），托管于 GitHub Pages
+- 后端：Cloudflare Workers（`worker/index.js`）
+- 数据库：Cloudflare D1（`layerforge-quote-db`，迁移文件位于 `migrations/`）
 
+## 本地开发与部署
 ```bash
 npm install
 npm run build
-# 本地预览构建结果
+
+# 本地预览 dist/（接口会连接线上 Worker）
 python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
+
+# 部署 Worker（需要本机 wrangler 已登录且有权限）
+npm run deploy:worker
+
+# 部署静态前端到 GitHub Pages 的 gh-pages 分支
+npm run deploy:pages
 ```
 
-部署到 GitHub Pages / Cloudflare Pages / Netlify / Vercel / 任意 Nginx 静态目录即可；`vite.config.js` 已使用相对路径 `base: './'`，支持子路径部署。
+## 数据库迁移与密码轮换
+```bash
+# 应用远程 D1 迁移
+wrangler d1 migrations apply layerforge-quote-db --remote --config wrangler.toml
 
-## 默认报价规则（均可在「报价设置」中修改）
-- 材料（¥/kg）：PLA 65、PETG 75、ABS 80、TPU 95、光敏树脂 155
-- 机时（¥/h）：PLA 10、PETG 12、ABS 13、TPU 15、树脂 24
-- 起步调机费 ¥8，最低起订 ¥19.9
-- 普通快递 ¥10，顺丰 ¥22，满 ¥199 包邮；自取免运费
-- 10 件起 95 折，20 件以上线性阶梯优惠，50 件起 88 折
-- 加急：生产费用加收 30%
+# 轮换商家后台密码（交互输入新密码，修改后 .secrets.local.json 仅作本机备份需手动同步更新）
+wrangler secret put ADMIN_TOKEN --config wrangler.toml
+```
 
-## 重要边界
-- 当前为纯静态应用，不保存客户数据库。询价单通过复制文字、系统分享或导出 PDF 发送给商家。
-- 由于模型不上传服务器，分享链接不会包含客户本地模型文件；发送某次具体模型报价请导出报价图或 PDF。
-- 重量与工时为几何估算（非真实切片），界面已注明约 ±15% 误差。
+本地管理密码保存在 `ADMIN-ACCESS.local.txt` 和 `.secrets.local.json`，两者都已在 `.gitignore` 中排除，切勿提交到仓库或发给客户。
 
-## 更新线上版本
-
-在本地修改并执行 `npm run build` 后，将 `dist/` 内容推送到仓库的 `gh-pages` 分支根目录（包含 `.nojekyll`）即可自动发布。
+## 重要说明
+- 模型几何重量/工时属于估算（界面已注明误差），真实生产仍需商家切片确认。
+- 由于模型文件不上传服务器，客户提交后商家仍需通过客户留下的联系方式索取 3D 原文件。
+- `workers.dev` 免费域名走 Cloudflare 海外网络；若面向中国大陆客户追求极致稳定性，后续可绑定你自己的域名到 Worker（Workers 自定义域）。

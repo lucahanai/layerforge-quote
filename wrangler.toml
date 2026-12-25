@@ -1,0 +1,14 @@
+name = "layerforge-api"
+main = "worker/index.js"
+compatibility_date = "2025-12-01"
+account_id = "39d79deea9261b9a138f43e4f4405712"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "layerforge-quote-db"
+database_id = "4b2443e6-d813-4a80-b48f-15d2c83032d5"
+migrations_dir = "migrations"

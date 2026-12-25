@@ -667,3 +667,45 @@ textarea { resize: vertical; line-height: 1.55; }
   .result-secondary { flex-direction: column; align-items: stretch; }
   .result-secondary .btn { width: 100%; }
 }
+
+.track-inquiry-link {
+  display: block; margin: 10px auto 0; border: 0; background: transparent;
+  color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px;
+  font-size: 11.5px; min-height: 32px; padding: 4px 8px;
+}
+.track-inquiry-link:hover { color: var(--accent-strong); }
+.rate-rule-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin-top: 12px; }
+.rate-rule-card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; }
+.rate-rule-card span { font-size: 11px; color: var(--muted); }
+.rate-rule-card strong { font-size: 13.5px; margin-top: 2px; }
+.submit-privacy-note { margin: 0; padding: 10px 12px; background: #eef3f0; color: #3b584b; font-size: 11.5px; border-radius: 9px; line-height: 1.6; }
+.submit-result-banner { border-radius: 11px; padding: 12px 14px; margin-bottom: 12px; font-size: 13px; font-weight: 600; line-height: 1.6; }
+.submit-result-banner.success { background: #e8f4ed; color: #215a40; border: 1px solid rgba(38,115,84,.2); }
+.submit-result-banner.warning { background: var(--amber-bg); color: var(--amber-ink); border: 1px solid rgba(128,91,18,.2); }
+.result-status-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 10px; }
+.result-status-actions .btn { text-decoration: none; }
+.status-lookup-form { display: flex; flex-direction: column; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.status-query-result { margin-top: 16px; }
+.status-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.status-card-head { background: var(--dark); color: #fff; padding: 16px 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.status-card-head small { display: block; color: rgba(255,255,255,.6); font-size: 11px; font-family: var(--font-mono); }
+.status-card-head strong { font-size: 17px; font-family: var(--font-mono); }
+.status-pill { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #fff0eb; color: #9d3417; white-space: nowrap; }
+.status-pill.status-new { background: #ffe4da; color: #9b2d10; }
+.status-pill.status-contacted { background: #fff2cc; color: #75500a; }
+.status-pill.status-confirmed { background: #dff3e8; color: #1d6041; }
+.status-pill.status-done { background: #e3eefb; color: #255181; }
+.status-pill.status-closed { background: #e8eae9; color: #505854; }
+.status-card-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+.status-price-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.status-price-line span { color: var(--muted); font-size: 12px; }
+.status-price-line strong { font-family: var(--font-mono); font-size: 26px; }
+.status-items-list { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.status-item-row { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
+.status-item-row span { color: var(--muted); }
+.merchant-note-card { background: #f4f6f4; border-radius: 9px; padding: 10px 12px; font-size: 12.5px; color: var(--ink-2); white-space: pre-wrap; }
+.status-times { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+
+@media (max-width: 600px) {
+  .rate-rule-grid, .result-status-actions { grid-template-columns: 1fr; }
+}

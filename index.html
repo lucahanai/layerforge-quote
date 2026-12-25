@@ -10,8 +10,9 @@
     <title>层造 LAYERFORGE · 在线 3D 打印报价</title>
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <script type="module" crossorigin src="./assets/index-C6P5JQkT.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BfIfhMFf.css">
+    <script type="module" crossorigin src="./assets/main-NjdPOEUC.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/api-DTL4uG5p.js">
+    <link rel="stylesheet" crossorigin href="./assets/api-L4K1CPIC.css">
   </head>
   <body>
     <header class="topbar">
@@ -27,7 +28,7 @@
           <span data-icon="shield"></span><span>本地解析 · 模型不上传</span>
         </div>
         <button class="btn btn-ghost btn-compact" id="open-settings" type="button">
-          <span data-icon="sliders"></span><span>报价设置</span>
+          <span data-icon="sliders"></span><span>价格说明</span>
         </button>
         <button class="btn btn-dark btn-compact" id="open-share" type="button">
           <span data-icon="link"></span><span>分享工具</span>
@@ -173,7 +174,7 @@
 
           <div class="quote-cta-row">
             <button class="btn btn-dark btn-lg grow" id="open-inquiry" type="button">
-              <span>生成询价单</span><span data-icon="arrow-right"></span>
+              <span>提交询价给商家</span><span data-icon="arrow-right"></span>
             </button>
           </div>
           <div class="export-row">
@@ -181,6 +182,7 @@
             <button type="button" id="export-png"><span data-icon="image"></span>保存报价图</button>
             <button type="button" id="share-quote"><span data-icon="share"></span>分享报价</button>
           </div>
+          <button type="button" class="track-inquiry-link" id="track-inquiry">已有询价单？查询处理进度</button>
           <p class="quote-disclaimer">报价有效期默认 7 天 · 最终成交价以商家确认模型与切片参数为准</p>
         </section>
 
@@ -309,56 +311,29 @@
       <button class="mobile-price" id="mobile-scroll-quote" type="button">
         <small>预估总价</small><strong>¥ <span id="mobile-total">0.00</span></strong>
       </button>
-      <button class="btn btn-dark" id="mobile-inquiry" type="button">生成询价单</button>
+      <button class="btn btn-dark" id="mobile-inquiry" type="button">提交询价给商家</button>
     </div>
 
     <input type="file" id="file-input" accept=".stl,.obj,.3mf" multiple hidden />
 
-    <!-- 商家报价设置 -->
+    <!-- 当前报价标准（只读） -->
     <div class="modal-backdrop" id="settings-modal" hidden>
       <section class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div class="modal-head">
-          <div>
-            <span class="modal-eyebrow">MERCHANT PRICING</span>
-            <h2 id="settings-title">报价规则设置</h2>
-          </div>
+          <div><span class="modal-eyebrow">CURRENT PRICING</span><h2 id="settings-title">当前报价标准</h2></div>
           <button class="icon-btn" type="button" data-close="settings-modal" aria-label="关闭"><span data-icon="x"></span></button>
         </div>
-        <form id="shop-form" class="modal-body settings-body">
-          <div class="settings-note">
-            <span data-icon="info"></span>
-            <p>设置只保存在当前浏览器。点击底部「复制店铺专属链接」，会把这套价格规则编码进链接；别人打开链接即按你的价格算价，无需登录或服务器数据库。</p>
-          </div>
-          <h3 class="settings-section-title">店铺信息</h3>
-          <div class="form-grid three-cols">
-            <label>店铺 / 工作室名称<input type="text" id="set-shop-name" maxlength="24" required /></label>
-            <label>联系微信 / 电话<input type="text" id="set-contact" maxlength="60" placeholder="例如：微信 layerforge" /></label>
-            <label>报价有效天数<input type="number" id="set-valid-days" min="1" max="90" step="1" required /></label>
-          </div>
-          <h3 class="settings-section-title">订单与配送规则</h3>
-          <div class="form-grid four-cols">
-            <label>起步调机费 (¥)<input type="number" id="set-base-fee" min="0" max="10000" step="1" required /></label>
-            <label>最低起订额 (¥)<input type="number" id="set-min-order" min="0" max="10000" step="0.1" required /></label>
-            <label>普通快递运费 (¥)<input type="number" id="set-ship-standard" min="0" max="1000" step="0.5" required /></label>
-            <label>顺丰运费 (¥)<input type="number" id="set-ship-sf" min="0" max="1000" step="0.5" required /></label>
-            <label>满额包邮 (¥)<input type="number" id="set-free-shipping" min="0" max="100000" step="1" required /><small>0 表示不包邮</small></label>
-            <label>加急费率 (%)<input type="number" id="set-rush-rate" min="0" max="300" step="5" required /></label>
-            <label>10 件起折扣<input type="number" id="set-discount-10" min="0.3" max="1" step="0.01" required /><small>0.95 = 95 折</small></label>
-            <label>50 件起折扣<input type="number" id="set-discount-50" min="0.3" max="1" step="0.01" required /><small>0.88 = 88 折</small></label>
-          </div>
-          <h3 class="settings-section-title">材料与机时单价</h3>
+        <div class="modal-body settings-body">
+          <div class="settings-note"><span data-icon="shield"></span><p>所有访客自动使用商家云端统一报价标准。修改正式价格请进入商家后台；客户只需选择材料与工艺即可算价。</p></div>
+          <div class="merchant-contact-box" id="public-shop-contact"></div>
           <div class="material-price-table-wrap">
             <table class="material-price-table">
-              <thead><tr><th>工艺材料</th><th>材料单价 (¥/kg)</th><th>机时单价 (¥/小时)</th><th>参考密度</th></tr></thead>
-              <tbody id="settings-material-rows"></tbody>
+              <thead><tr><th>工艺材料</th><th>材料单价</th><th>机时单价</th><th>说明</th></tr></thead>
+              <tbody id="public-rate-rows"></tbody>
             </table>
           </div>
-        </form>
-        <div class="modal-foot settings-foot">
-          <button class="btn btn-text" id="reset-pricing" type="button">恢复默认</button>
-          <div class="foot-spacer"></div>
-          <button class="btn btn-outline" id="copy-shop-link" type="button"><span data-icon="link"></span>保存并复制店铺链接</button>
-          <button class="btn btn-dark" id="save-pricing" type="button">保存设置</button>
+          <div class="rate-rule-grid" id="public-rule-summary"></div>
+          <a class="btn btn-dark full-width" href="./admin.html" target="_blank" rel="noopener" style="margin-top:16px">商家后台登录 <span data-icon="arrow-right"></span></a>
         </div>
       </section>
     </div>
@@ -379,11 +354,11 @@
             <button class="btn btn-dark full-width" id="copy-tool-link" type="button"><span data-icon="copy"></span>复制报价工具链接</button>
           </div>
           <div class="share-options-grid">
-            <button class="share-option" type="button" id="share-shop-from-modal">
+            <a class="share-option" href="./admin.html" target="_blank" rel="noopener" style="text-decoration:none">
               <span data-icon="settings"></span>
-              <strong>分享店铺专属链接</strong>
-              <small>带上你在「报价设置」里的单价、运费和店名</small>
-            </button>
+              <strong>进入商家后台</strong>
+              <small>查看客户提交的询价单、修改确认报价与店铺价格标准</small>
+            </a>
             <button class="share-option" type="button" id="share-current-from-modal">
               <span data-icon="file-image"></span>
               <strong>分享本次模型报价</strong>
@@ -398,7 +373,7 @@
     <div class="modal-backdrop" id="inquiry-modal" hidden>
       <section class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="inquiry-title">
         <div class="modal-head">
-          <div><span class="modal-eyebrow">INQUIRY SHEET</span><h2 id="inquiry-title">生成询价单</h2></div>
+          <div><span class="modal-eyebrow">SUBMIT INQUIRY</span><h2 id="inquiry-title">提交询价给商家</h2></div>
           <button class="icon-btn" type="button" data-close="inquiry-modal" aria-label="关闭"><span data-icon="x"></span></button>
         </div>
         <div class="modal-body">
@@ -406,15 +381,21 @@
             <div class="inquiry-quote-mini" id="inquiry-quote-mini"></div>
             <div class="form-grid two-cols">
               <label>怎么称呼你<input type="text" id="inq-name" maxlength="30" placeholder="例如：陈先生" /></label>
-              <label>联系方式（微信 / 手机）<input type="text" id="inq-contact" maxlength="50" placeholder="方便商家回复你" /></label>
+              <label>联系方式（必填，微信 / 手机）<input type="text" id="inq-contact" maxlength="50" required placeholder="方便商家回复你" /></label>
             </div>
             <label>收货地址 / 取件时间<input type="text" id="inq-address" maxlength="120" placeholder="自取可填预计取件时间" /></label>
             <label>其他要求<textarea id="inq-note" rows="3" maxlength="500" placeholder="例如：需要打磨、指定交货时间、模型需要缩放等"></textarea></label>
-            <button class="btn btn-dark btn-lg full-width" type="submit">生成完整询价单</button>
+            <p class="submit-privacy-note">提交后会把报价参数和联系方式安全发送给商家保存；你的模型文件本身仍只在本地浏览器解析，不会上传。</p>
+            <button class="btn btn-dark btn-lg full-width" id="submit-inquiry-btn" type="submit">提交询价给商家</button>
           </form>
           <div id="inquiry-result" hidden>
+            <div class="submit-result-banner" id="submit-result-banner"></div>
             <div class="ticket-preview" id="ticket-preview"></div>
             <div class="merchant-contact-box" id="merchant-contact-box"></div>
+            <div class="result-status-actions" id="result-status-actions" hidden>
+              <a class="btn btn-accent" id="open-status-link" href="#" target="_blank" rel="noopener">查看处理进度</a>
+              <button class="btn btn-outline" id="copy-status-link" type="button"><span data-icon="copy"></span>复制进度查询链接</button>
+            </div>
             <div class="result-actions">
               <button class="btn btn-dark" id="copy-inquiry-text" type="button"><span data-icon="copy"></span>复制询价信息</button>
               <button class="btn btn-accent" id="native-share-inquiry" type="button"><span data-icon="share"></span>发送给商家</button>
@@ -424,6 +405,27 @@
               <button class="btn btn-text" id="back-inquiry-form" type="button">修改填写信息</button>
             </div>
           </div>
+        </div>
+      </section>
+    </div>
+
+
+    <!-- 进度查询 -->
+    <div class="modal-backdrop" id="status-modal" hidden>
+      <section class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="status-modal-title">
+        <div class="modal-head">
+          <div><span class="modal-eyebrow">ORDER TRACKING</span><h2 id="status-modal-title">询价处理进度</h2></div>
+          <button class="icon-btn" type="button" data-close="status-modal" aria-label="关闭"><span data-icon="x"></span></button>
+        </div>
+        <div class="modal-body">
+          <form id="status-lookup-form" class="status-lookup-form">
+            <div class="form-grid two-cols">
+              <label>询价单号<input type="text" id="status-no-input" placeholder="L-2026…" required /></label>
+              <label>查询码（完整链接打开可自动填入）<input type="text" id="status-token-input" placeholder="粘贴查询码" required /></label>
+            </div>
+            <button class="btn btn-dark" type="submit" id="status-query-btn">查询最新进度</button>
+          </form>
+          <div id="status-query-result" class="status-query-result" hidden></div>
         </div>
       </section>
     </div>

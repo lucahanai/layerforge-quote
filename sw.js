@@ -1,4 +1,4 @@
-const CACHE = 'layerforge-quote-v3';
+const CACHE = 'layerforge-quote-v4';
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './manifest.webmanifest', './icon.svg'])));

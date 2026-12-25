@@ -1,0 +1,12 @@
+{
+  "name": "层造 · 3D打印报价",
+  "short_name": "层造报价",
+  "description": "上传 3D 模型，立即预览并估算打印价格",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F3F1EB",
+  "theme_color": "#1D2622",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#1D2622" />
+    <meta name="description" content="上传 STL、OBJ、3MF 模型，在线预览 3D 效果并即时估算 3D 打印重量、工时和价格。模型仅在本地浏览器解析。" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>层造 LAYERFORGE · 在线 3D 打印报价</title>
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="层造首页">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-copy">
+          <strong id="brand-shop-name">层造制造</strong>
+          <small>LAYERFORGE · 3D PRINT</small>
+        </span>
+      </a>
+      <div class="topbar-right">
+        <div class="privacy-pill" title="所有模型文件都在你的浏览器本地计算，不会上传到服务器">
+          <span data-icon="shield"></span><span>本地解析 · 模型不上传</span>
+        </div>
+        <button class="btn btn-ghost btn-compact" id="open-settings" type="button">
+          <span data-icon="sliders"></span><span>报价设置</span>
+        </button>
+        <button class="btn btn-dark btn-compact" id="open-share" type="button">
+          <span data-icon="link"></span><span>分享工具</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="app-shell">
+      <section class="left-workspace" aria-label="3D 模型工作区">
+        <div class="stage-card" id="stage-card">
+          <div class="stage-header">
+            <div class="stage-title">
+              <span class="live-dot"></span>
+              <strong>实时 3D 预览</strong>
+              <span class="stage-file-tag" id="stage-file-tag">示例模型</span>
+            </div>
+            <div class="stage-actions">
+              <div class="view-presets" role="group" aria-label="视角切换">
+                <button type="button" data-view="iso" class="active">透视</button>
+                <button type="button" data-view="front">正视</button>
+                <button type="button" data-view="top">俯视</button>
+                <button type="button" data-view="right">侧视</button>
+              </div>
+              <button class="btn btn-accent btn-compact" id="stage-upload" type="button">
+                <span data-icon="upload"></span><span>上传模型</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="viewer-wrap" id="viewer-wrap">
+            <div class="canvas-host" id="canvas-host"></div>
+            <div class="dim-labels" id="dim-labels" aria-hidden="true">
+              <span class="dim-label" id="label-w"></span>
+              <span class="dim-label" id="label-d"></span>
+              <span class="dim-label" id="label-h"></span>
+            </div>
+
+            <div class="viewer-toolbar" role="toolbar" aria-label="模型显示工具">
+              <button type="button" data-tool="reset" title="重置视角" aria-label="重置视角"><span data-icon="rotate-ccw"></span></button>
+              <button type="button" data-tool="spin" title="自动旋转" aria-label="自动旋转"><span data-icon="refresh"></span></button>
+              <button type="button" data-tool="wire" title="网格线框" aria-label="网格线框"><span data-icon="box"></span></button>
+              <button type="button" data-tool="dims" class="active" title="尺寸标注" aria-label="尺寸标注"><span data-icon="ruler"></span></button>
+              <button type="button" data-tool="plate" class="active" title="打印平台参考" aria-label="打印平台参考"><span data-icon="grid"></span></button>
+            </div>
+
+            <div class="model-metrics" id="model-metrics">
+              <div class="metric-main">
+                <span>外形尺寸（宽 × 深 × 高）</span>
+                <strong id="stage-dims">—</strong>
+              </div>
+              <div class="metric-sub">
+                <span>实体体积 <b id="stage-volume">—</b></span>
+                <span class="metric-sep"></span>
+                <span>三角面 <b id="stage-triangles">—</b></span>
+              </div>
+            </div>
+
+            <div class="stage-hint" id="stage-hint">
+              <span>单指/拖拽旋转 · 滚轮/双指缩放</span>
+            </div>
+            <div class="plate-badge" id="plate-badge">参考平台 256 × 256 mm</div>
+
+            <div class="viewer-loader" id="viewer-loader" hidden>
+              <div class="spinner"></div>
+              <strong>正在解析模型…</strong>
+              <span id="loader-file-name"></span>
+            </div>
+
+            <div class="drop-overlay" id="drop-overlay" hidden>
+              <div class="drop-icon"><span data-icon="upload"></span></div>
+              <strong>松开鼠标，加入模型</strong>
+              <span>支持 STL / OBJ / 3MF，单文件建议不超过 100 MB</span>
+            </div>
+          </div>
+        </div>
+
+        <section class="queue-card panel">
+          <div class="section-head">
+            <div class="section-title">
+              <h2>模型清单</h2>
+              <span class="count-badge" id="queue-count">0</span>
+            </div>
+            <div class="section-actions">
+              <button class="btn btn-outline btn-compact" id="queue-upload" type="button">
+                <span data-icon="plus"></span><span>添加模型</span>
+              </button>
+              <button class="btn btn-text btn-compact" id="clear-items" type="button">清空</button>
+            </div>
+          </div>
+          <div class="queue-list" id="queue-list"></div>
+          <div class="drop-strip" id="drop-strip" role="button" tabindex="0" aria-label="点击或拖入模型文件">
+            <span class="drop-strip-icon" data-icon="file-up"></span>
+            <div>
+              <strong>拖入更多 3D 文件，或点击选择</strong>
+              <small>支持 STL、OBJ、3MF · 多文件合并报价 · 浏览器本地读取</small>
+            </div>
+            <span class="format-tags"><i>STL</i><i>OBJ</i><i>3MF</i></span>
+          </div>
+        </section>
+
+        <div class="estimate-note">
+          <span data-icon="info"></span>
+          <p>重量、工时按模型几何与所选工艺估算（误差约 ±15%），尚未经过真实切片；复杂悬垂、空心壁厚与耗材损耗以商家切片确认为准。</p>
+        </div>
+      </section>
+
+      <aside class="right-inspector" aria-label="报价与打印参数">
+        <section class="quote-card panel" id="quote-card">
+          <div class="quote-topline">
+            <div class="eyebrow"><span class="orange-square"></span>预估报价</div>
+            <span class="estimate-chip">免注册 · 即时算价</span>
+          </div>
+          <div class="price-row">
+            <div class="price-main"><small>¥</small><strong id="quote-total">0.00</strong></div>
+            <div class="unit-note" id="quote-unit-note">单件参考 ¥0.00</div>
+          </div>
+
+          <div class="quick-stats">
+            <div><span>耗材估算</span><strong id="total-weight">0 g</strong></div>
+            <div><span>机时合计</span><strong id="total-hours">0 h</strong></div>
+            <div><span>打印数量</span><strong id="total-quantity">0 件</strong></div>
+          </div>
+
+          <div class="breakdown" id="breakdown-list"></div>
+
+          <div class="shipping-block">
+            <div class="field-label-row"><span>配送方式</span><small id="shipping-hint">到店自取免运费</small></div>
+            <div class="shipping-tabs" role="group" aria-label="配送方式">
+              <button type="button" data-shipping="pickup" class="active">自取</button>
+              <button type="button" data-shipping="standard">普通快递</button>
+              <button type="button" data-shipping="sf">顺丰</button>
+            </div>
+          </div>
+
+          <label class="switch-row rush-row" for="rush-toggle">
+            <span>
+              <strong>加急插队打印</strong>
+              <small id="rush-rate-label">生产费用加收 30%，优先排单</small>
+            </span>
+            <input type="checkbox" id="rush-toggle" />
+            <i class="switch-ui" aria-hidden="true"></i>
+          </label>
+
+          <div class="quote-cta-row">
+            <button class="btn btn-dark btn-lg grow" id="open-inquiry" type="button">
+              <span>生成询价单</span><span data-icon="arrow-right"></span>
+            </button>
+          </div>
+          <div class="export-row">
+            <button type="button" id="export-pdf"><span data-icon="file-text"></span>导出 PDF</button>
+            <button type="button" id="export-png"><span data-icon="image"></span>保存报价图</button>
+            <button type="button" id="share-quote"><span data-icon="share"></span>分享报价</button>
+          </div>
+          <p class="quote-disclaimer">报价有效期默认 7 天 · 最终成交价以商家确认模型与切片参数为准</p>
+        </section>
+
+        <section class="config-card panel" id="config-card">
+          <div class="section-head config-head">
+            <div class="section-title"><span class="step-index">01</span><h2>打印参数</h2></div>
+            <span class="active-item-chip" id="active-item-label">未选择模型</span>
+          </div>
+
+          <div id="config-form" class="config-body">
+            <div class="config-group">
+              <div class="field-label-row"><label>材料工艺</label><small id="material-price-hint"></small></div>
+              <div class="material-grid" id="material-grid"></div>
+            </div>
+
+            <div class="config-group">
+              <div class="field-label-row"><label>耗材颜色</label><small id="color-name"></small></div>
+              <div class="color-swatches" id="color-swatches"></div>
+            </div>
+
+            <div class="config-group">
+              <div class="field-label-row"><label>打印精度 / 层高</label><small>越细越慢，表面更细腻</small></div>
+              <div class="segmented three" id="quality-options"></div>
+            </div>
+
+            <div id="infill-block" class="config-group range-group">
+              <div class="field-label-row">
+                <label for="infill-range">内部填充率</label>
+                <output class="mono-output" id="infill-value" for="infill-range">20%</output>
+              </div>
+              <input type="range" min="5" max="100" step="5" value="20" id="infill-range" />
+              <div class="range-presets">
+                <button type="button" data-infill="10">10% 轻量</button>
+                <button type="button" data-infill="20" class="active">20% 日常</button>
+                <button type="button" data-infill="40">40% 加强</button>
+                <button type="button" data-infill="100">100% 实心</button>
+              </div>
+            </div>
+
+            <div id="wall-block" class="config-group">
+              <div class="field-label-row"><label>外壁层数</label><small>影响强度与外壳厚度</small></div>
+              <div class="segmented four" id="wall-options">
+                <button type="button" data-walls="2">2 层</button>
+                <button type="button" data-walls="3" class="active">3 层</button>
+                <button type="button" data-walls="4">4 层</button>
+                <button type="button" data-walls="5">5 层</button>
+              </div>
+            </div>
+
+            <div id="resin-note" class="inline-tip" hidden>
+              <span data-icon="sparkles"></span>
+              <span>光敏树脂默认按实心体积估算，自动计入层固化与升降时间；建议确认是否需要后固化与支撑。</span>
+            </div>
+
+            <div class="config-group quantity-group">
+              <div class="field-label-row"><label for="qty-input">打印数量</label><small id="qty-discount-hint">批量下单更优惠</small></div>
+              <div class="quantity-row">
+                <div class="qty-stepper">
+                  <button type="button" id="qty-minus" aria-label="减少数量">−</button>
+                  <input type="number" id="qty-input" min="1" max="9999" step="1" value="1" />
+                  <button type="button" id="qty-plus" aria-label="增加数量">+</button>
+                </div>
+                <div class="qty-presets">
+                  <button type="button" data-qty="1">1 件</button>
+                  <button type="button" data-qty="10">10 件</button>
+                  <button type="button" data-qty="50">50 件</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="config-group no-border">
+              <label class="switch-row" for="support-toggle">
+                <span>
+                  <strong>生成支撑结构</strong>
+                  <small>悬垂较多时开启，估算耗材与工时相应增加</small>
+                </span>
+                <input type="checkbox" id="support-toggle" />
+                <i class="switch-ui" aria-hidden="true"></i>
+              </label>
+            </div>
+
+            <details class="model-adjust" id="model-adjust">
+              <summary>
+                <span><span data-icon="maximize"></span>模型尺寸与方向修正</span>
+                <small id="scale-summary">100% · 自动居中</small>
+              </summary>
+              <div class="adjust-body">
+                <div class="adjust-grid">
+                  <label>文件单位
+                    <select id="unit-select">
+                      <option value="mm">毫米 mm</option>
+                      <option value="cm">厘米 cm</option>
+                      <option value="m">米 m</option>
+                      <option value="inch">英寸 in</option>
+                    </select>
+                  </label>
+                  <label>朝上方向
+                    <select id="axis-select">
+                      <option value="z">Z 轴向上（常见 STL）</option>
+                      <option value="y">Y 轴向上</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="scale-field">
+                  <label for="scale-input">整体缩放</label>
+                  <div class="scale-input-wrap">
+                    <input type="number" id="scale-input" min="5" max="1000" step="5" value="100" />
+                    <span>%</span>
+                  </div>
+                  <button type="button" class="btn btn-text btn-compact" id="reset-scale">重置</button>
+                </div>
+                <div class="mesh-health" id="mesh-health"></div>
+              </div>
+            </details>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="site-footer">
+      <span>层造 LAYERFORGE · 几何估算引擎</span>
+      <span>模型处理 100% 在你的设备浏览器内完成</span>
+    </footer>
+
+    <div class="mobile-quote-bar" id="mobile-quote-bar">
+      <button class="mobile-price" id="mobile-scroll-quote" type="button">
+        <small>预估总价</small><strong>¥ <span id="mobile-total">0.00</span></strong>
+      </button>
+      <button class="btn btn-dark" id="mobile-inquiry" type="button">生成询价单</button>
+    </div>
+
+    <input type="file" id="file-input" accept=".stl,.obj,.3mf" multiple hidden />
+
+    <!-- 商家报价设置 -->
+    <div class="modal-backdrop" id="settings-modal" hidden>
+      <section class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="modal-head">
+          <div>
+            <span class="modal-eyebrow">MERCHANT PRICING</span>
+            <h2 id="settings-title">报价规则设置</h2>
+          </div>
+          <button class="icon-btn" type="button" data-close="settings-modal" aria-label="关闭"><span data-icon="x"></span></button>
+        </div>
+        <form id="shop-form" class="modal-body settings-body">
+          <div class="settings-note">
+            <span data-icon="info"></span>
+            <p>设置只保存在当前浏览器。点击底部「复制店铺专属链接」，会把这套价格规则编码进链接；别人打开链接即按你的价格算价，无需登录或服务器数据库。</p>
+          </div>
+          <h3 class="settings-section-title">店铺信息</h3>
+          <div class="form-grid three-cols">
+            <label>店铺 / 工作室名称<input type="text" id="set-shop-name" maxlength="24" required /></label>
+            <label>联系微信 / 电话<input type="text" id="set-contact" maxlength="60" placeholder="例如：微信 layerforge" /></label>
+            <label>报价有效天数<input type="number" id="set-valid-days" min="1" max="90" step="1" required /></label>
+          </div>
+          <h3 class="settings-section-title">订单与配送规则</h3>
+          <div class="form-grid four-cols">
+            <label>起步调机费 (¥)<input type="number" id="set-base-fee" min="0" max="10000" step="1" required /></label>
+            <label>最低起订额 (¥)<input type="number" id="set-min-order" min="0" max="10000" step="0.1" required /></label>
+            <label>普通快递运费 (¥)<input type="number" id="set-ship-standard" min="0" max="1000" step="0.5" required /></label>
+            <label>顺丰运费 (¥)<input type="number" id="set-ship-sf" min="0" max="1000" step="0.5" required /></label>
+            <label>满额包邮 (¥)<input type="number" id="set-free-shipping" min="0" max="100000" step="1" required /><small>0 表示不包邮</small></label>
+            <label>加急费率 (%)<input type="number" id="set-rush-rate" min="0" max="300" step="5" required /></label>
+            <label>10 件起折扣<input type="number" id="set-discount-10" min="0.3" max="1" step="0.01" required /><small>0.95 = 95 折</small></label>
+            <label>50 件起折扣<input type="number" id="set-discount-50" min="0.3" max="1" step="0.01" required /><small>0.88 = 88 折</small></label>
+          </div>
+          <h3 class="settings-section-title">材料与机时单价</h3>
+          <div class="material-price-table-wrap">
+            <table class="material-price-table">
+              <thead><tr><th>工艺材料</th><th>材料单价 (¥/kg)</th><th>机时单价 (¥/小时)</th><th>参考密度</th></tr></thead>
+              <tbody id="settings-material-rows"></tbody>
+            </table>
+          </div>
+        </form>
+        <div class="modal-foot settings-foot">
+          <button class="btn btn-text" id="reset-pricing" type="button">恢复默认</button>
+          <div class="foot-spacer"></div>
+          <button class="btn btn-outline" id="copy-shop-link" type="button"><span data-icon="link"></span>保存并复制店铺链接</button>
+          <button class="btn btn-dark" id="save-pricing" type="button">保存设置</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- 分享工具 -->
+    <div class="modal-backdrop" id="share-modal" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="share-title">
+        <div class="modal-head">
+          <div><span class="modal-eyebrow">SHARE & INSTALL</span><h2 id="share-title">分享这个报价工具</h2></div>
+          <button class="icon-btn" type="button" data-close="share-modal" aria-label="关闭"><span data-icon="x"></span></button>
+        </div>
+        <div class="modal-body share-body">
+          <div class="share-card">
+            <span class="share-card-icon" data-icon="globe"></span>
+            <h3>手机、电脑都能直接打开</h3>
+            <p>对方无需安装插件。用手机浏览器打开链接后，还可以通过浏览器菜单选择「添加到主屏幕」。</p>
+            <div class="link-box" id="clean-share-url"></div>
+            <button class="btn btn-dark full-width" id="copy-tool-link" type="button"><span data-icon="copy"></span>复制报价工具链接</button>
+          </div>
+          <div class="share-options-grid">
+            <button class="share-option" type="button" id="share-shop-from-modal">
+              <span data-icon="settings"></span>
+              <strong>分享店铺专属链接</strong>
+              <small>带上你在「报价设置」里的单价、运费和店名</small>
+            </button>
+            <button class="share-option" type="button" id="share-current-from-modal">
+              <span data-icon="file-image"></span>
+              <strong>分享本次模型报价</strong>
+              <small>模型不上传服务器，所以本次报价请导出报价图或 PDF 发送</small>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 询价单 -->
+    <div class="modal-backdrop" id="inquiry-modal" hidden>
+      <section class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="inquiry-title">
+        <div class="modal-head">
+          <div><span class="modal-eyebrow">INQUIRY SHEET</span><h2 id="inquiry-title">生成询价单</h2></div>
+          <button class="icon-btn" type="button" data-close="inquiry-modal" aria-label="关闭"><span data-icon="x"></span></button>
+        </div>
+        <div class="modal-body">
+          <form id="inquiry-form" class="inquiry-form">
+            <div class="inquiry-quote-mini" id="inquiry-quote-mini"></div>
+            <div class="form-grid two-cols">
+              <label>怎么称呼你<input type="text" id="inq-name" maxlength="30" placeholder="例如：陈先生" /></label>
+              <label>联系方式（微信 / 手机）<input type="text" id="inq-contact" maxlength="50" placeholder="方便商家回复你" /></label>
+            </div>
+            <label>收货地址 / 取件时间<input type="text" id="inq-address" maxlength="120" placeholder="自取可填预计取件时间" /></label>
+            <label>其他要求<textarea id="inq-note" rows="3" maxlength="500" placeholder="例如：需要打磨、指定交货时间、模型需要缩放等"></textarea></label>
+            <button class="btn btn-dark btn-lg full-width" type="submit">生成完整询价单</button>
+          </form>
+          <div id="inquiry-result" hidden>
+            <div class="ticket-preview" id="ticket-preview"></div>
+            <div class="merchant-contact-box" id="merchant-contact-box"></div>
+            <div class="result-actions">
+              <button class="btn btn-dark" id="copy-inquiry-text" type="button"><span data-icon="copy"></span>复制询价信息</button>
+              <button class="btn btn-accent" id="native-share-inquiry" type="button"><span data-icon="share"></span>发送给商家</button>
+            </div>
+            <div class="result-secondary">
+              <button class="btn btn-outline" id="result-download-pdf" type="button"><span data-icon="file-text"></span>下载 PDF 报价单</button>
+              <button class="btn btn-text" id="back-inquiry-form" type="button">修改填写信息</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="toast-root" id="toast-root" aria-live="polite" aria-atomic="true"></div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
